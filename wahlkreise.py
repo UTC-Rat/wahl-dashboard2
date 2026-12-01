@@ -339,9 +339,15 @@ def lade_wahlkreis_ergebnisse(wahlname: str) -> pd.DataFrame:
     lang = _lade_bezirksebene(wahlname)
     lang["gebiet-nr"] = lang["gebiet-nr"].str.strip()
     solingen_vorhanden = WAHLEN[wahlname]["wahlcode"] in _SOLINGEN_QUELLEN
-    sol_lang = _lade_solingen(wahlname) if solingen_vorhanden else None
-    if sol_lang is not None:
-        sol_lang["gebiet-nr"] = sol_lang["gebiet-nr"].str.strip()
+    sol_lang = None
+    if solingen_vorhanden:
+        try:
+            sol_lang = _lade_solingen(wahlname)
+            sol_lang["gebiet-nr"] = sol_lang["gebiet-nr"].str.strip()
+        except ValueError:
+            # Solingen-Daten nicht verwendbar: Wahlkreis 34 wird für diese
+            # Wahl übersprungen, Wuppertal I/II bleiben verfügbar.
+            sol_lang = None
 
     teile: list[pd.DataFrame] = []
     for wk, info in WAHLKREISE.items():
