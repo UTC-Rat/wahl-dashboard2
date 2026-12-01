@@ -205,7 +205,9 @@ def _kalibriere_zuordnung(summen: dict[str, int], refs: list[tuple[str, float]],
                 continue
             # Referenzwert kann absolut (Stimmen) oder in Prozent sein;
             # beides pruefen, damit beide Faelle funktionieren.
-            passt = abs(st - wert) <= 5
+            # Null-Spalten (Summe 0) niemals zuordnen: Sie wuerden sonst
+            # als faelschliche Kandidaten fuer kleine Referenzwerte gelten.
+            passt = st > 0 and abs(st - wert) <= 5
             if not passt and gesamt:
                 anteil = st / gesamt * 100
                 passt = abs(anteil - wert) <= 0.5
