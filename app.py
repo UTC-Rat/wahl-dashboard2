@@ -339,6 +339,7 @@ elif modus == "Landtagswahlkreis 2027":
         "Wahlkreis-Ergebnisse des Wahlleiters NRW verifiziert."
     )
 
+    st.caption("Logik-Version 8 - Wahlkreis-Modus")  # sichtbarer Build-Stempel
     wahlkreis = st.radio("Landtagswahlkreis", list(WAHLKREISE), horizontal=True)
     info = WAHLKREISE[wahlkreis]
     with st.expander("Zusammensetzung des Wahlkreises (amtlich)"):
