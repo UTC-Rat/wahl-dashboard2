@@ -339,14 +339,14 @@ elif modus == "Landtagswahlkreis 2027":
         "Wahlkreis-Ergebnisse des Wahlleiters NRW verifiziert."
     )
 
-    st.caption("Logik-Version 8 - Wahlkreis-Modus")  # sichtbarer Build-Stempel
+    st.caption("Logik-Version 9 - Wahlkreis-Modus")  # sichtbarer Build-Stempel
     wahlkreis = st.radio("Landtagswahlkreis", list(WAHLKREISE), horizontal=True)
     info = WAHLKREISE[wahlkreis]
     with st.expander("Zusammensetzung des Wahlkreises (amtlich)"):
         st.markdown(info["beschreibung"])
 
     @st.cache_data(ttl=86400, show_spinner="Lade Wahlkreisdaten ...")
-    def wk_ergebnisse(wahlname: str, _logik_version: int = 8) -> pd.DataFrame:
+    def wk_ergebnisse(wahlname: str, _logik_version: int = 9) -> pd.DataFrame:
         # _logik_version busts den Cache bei Änderungen an der Aggregationslogik
         return lade_wahlkreis_ergebnisse(wahlname)
 
@@ -373,11 +373,21 @@ elif modus == "Landtagswahlkreis 2027":
         if len(df_sel) > 0:
             zeilen.append(df_sel)
 
+    try:
+        from wahlkreise import _SOLINGEN_HINWEISE as _sol_hinweise
+        if _sol_hinweise:
+            st.info(
+                "Hinweise zu Solingen-Daten: "
+                + " | ".join(dict.fromkeys(_sol_hinweise))
+            )
+    except Exception:
+        pass
+
     if not zeilen:
         st.warning(
             "Für diese Auswahl liegen keine Daten vor. Hinweis: Für den Wahlkreis 34 "
             "(Wuppertal III - Solingen II) sind derzeit nur Landtagswahl 2022, "
-            "Bundestagswahl 2025 und Europawahl 2024 verfügbar (Solingen-Daten via "
+            "Bundestagswahl 2025, Europawahl 2024 und Ratswahl 2025 verfügbar (Solingen-Daten via "
             "wahlen.kdvz.nrw); für andere Wahlen fehlt dort eine gesicherte "
             "Bezirks-Quelle. Prüfe auch die Hinweise zu den einzelnen Wahlen oben."
         )

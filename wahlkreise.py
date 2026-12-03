@@ -113,10 +113,17 @@ SOLINGEN_BASIS = "https://wahlen.kdvz.nrw/production/{wahlcode}/05122000/daten/o
 # Nur Wahlen mit gesicherter Partei-Zuordnung; die Spalten-Zuordnung
 # fuer bw2025/EW2024 wird zur Laufzeit gegen amtliche Referenzwerte
 # kalibriert (votemanager-Spaltenreihenfolge weicht je Stadt ab).
+# Diagnose-Hinweise, wenn Solingen-Daten einer Wahl nicht ladbar sind
+# (im Wahlkreis-Modus sichtbar gemacht).
+_SOLINGEN_HINWEISE: list[str] = []
+
 _SOLINGEN_QUELLEN = {
     "lw2022": "Open-Data-05122000-Landtagswahl-Kommunalwahlbezirk.csv",
     "bw2025": "Open-Data-05122000-Wahl-zum-Deutschen-Bundestag-Kommunalwahlbezirk.csv",
     "EW2024": "Open-Data-05122000-Europawahl-Kommunalwahlbezirk.csv",
+    # Ratswahl 2025 liegt nur auf Stimmbezirk-Ebene vor und wird in
+    # _lade_solingen ueber die ersten zwei Ziffern auf KWBs aggregiert.
+    "kw2025": "Open-Data-05122000-Wahl-zum-Rat-der-Stadt-Wahlbezirk.csv",
 }
 
 # Amtliche Referenz: (Partei, Spaltensumme) bzw. (Partei, Anteil in %).
@@ -131,6 +138,14 @@ _SOLINGEN_REF = {
     "EW2024": [
         ("CDU", 19283), ("GRÜNE", 9031), ("SPD", 11103),
         ("AfD", 8710), ("FDP", 4435), ("Die Linke", 1539),
+    ],
+    # Amtliches Endergebnis Ratswahl 2025, Stadt Solingen (wahlergebnisse.nrw,
+    # a122000kw2500.txt): Stimmen je Partei, gueltige Stimmen 63519.
+    "kw2025": [
+        ("CDU", 18998), ("SPD", 11259), ("GRÜNE", 7171), ("AfD", 9527),
+        ("Die Linke", 3294), ("Wählergruppe 3", 6251), ("Wählergruppe 1", 3315),
+        ("FDP", 1269), ("Wählergruppe 2", 968), ("Die PARTEI", 844),
+        ("Tierschutz", 623),
     ],
 }
 
@@ -149,6 +164,10 @@ _KONTROLLE_SOLINGEN = {
     "EW2024": {
         "CDU": 19283, "GRÜNE": 9031, "SPD": 11103, "AfD": 8710,
         "FDP": 4435, "Die Linke": 1539,
+    },
+    "kw2025": {
+        "CDU": 18998, "SPD": 11259, "GRÜNE": 7171, "AfD": 9527,
+        "Die Linke": 3294, "FDP": 1269,
     },
 }
 
@@ -308,6 +327,19 @@ def _lade_solingen(wahlname: str) -> pd.DataFrame:
                 f"Stimmentyp-Varianten fehlgeschlagen. Letzter Versuch: {diag}"
             )
         zuordnung, df_stimmen, spalten = erfolg
+        if wahl["wahlcode"] == "kw2025":
+            # Stimmbezirk-Ebene: Solinger Stimmbezirke gehoeren ueber die
+            # ersten zwei Ziffern zu ihrem KWB (Muster amtlich belegt:
+            # Stimmbezirk 123 liegt in KWB 12).
+            kwb = df["gebiet-nr"].astype(str).str.strip().str[:2]
+            df_stimmen = df_stimmen.groupby(kwb, as_index=False).sum()
+            gef = set(df_stimmen["gebiet-nr"])
+            fehlend = {"15", "16", "51", "52", "53"} - gef
+            if len(gef) < 10 or fehlend:
+                raise ValueError(
+                    f"Solingen-Ratswahl: unerwartete Wahlbezirk-Nummern "
+                    f"(KWBs gefunden: {sorted(gef)}, fehlend: {sorted(fehlend)})"
+                )
 
     for Spalte in spalten:
         if int(df_stimmen[Spalte].sum()) <= 0:
@@ -324,6 +356,11 @@ def _lade_solingen(wahlname: str) -> pd.DataFrame:
             kontrolle,
             f"Solingen gesamt, {wahlname}",
         )
+    if wahl["wahlcode"] == "kw2025":
+        lang = df_stimmen.rename(
+            columns={code: partei_kanonisch(name) for code, name in zuordnung.items()}
+        ).melt(id_vars="gebiet-nr", var_name="Partei", value_name="Stimmen")
+        return lang[lang["Stimmen"] > 0]
     df_stimmen["gebiet-nr"] = df["gebiet-nr"]
     lang = df_stimmen.rename(
         columns={code: partei_kanonisch(name) for code, name in zuordnung.items()}
@@ -344,9 +381,11 @@ def lade_wahlkreis_ergebnisse(wahlname: str) -> pd.DataFrame:
         try:
             sol_lang = _lade_solingen(wahlname)
             sol_lang["gebiet-nr"] = sol_lang["gebiet-nr"].str.strip()
-        except ValueError:
+        except ValueError as exc:
             # Solingen-Daten nicht verwendbar: Wahlkreis 34 wird für diese
-            # Wahl übersprungen, Wuppertal I/II bleiben verfügbar.
+            # Wahl übersprungen, Wuppertal I/II bleiben verfügbar. Grund
+            # sichtbar im Dashboard melden.
+            _SOLINGEN_HINWEISE.append(f"{wahlname}: {exc}")
             sol_lang = None
 
     teile: list[pd.DataFrame] = []
